@@ -31,7 +31,17 @@ the public commitment count, but it does **not** require the supplied
 commitments to be distinct. An evaluator could therefore repeat a committed
 bid and omit another one. V2 does not prove that the selected offer is truly
 optimal across the complete committed set. Treat settlement as a prototype
-result, not a trustworthy proof of optimal selection. This is a Wave 3 fix.
+result, not a trustworthy proof of optimal selection.
+
+[`contracts/aegis_bid_v3.compact`](contracts/aegis_bid_v3.compact) closes this. V3
+requires every evaluated witness to be a committed member, to be distinct from
+every previously accepted witness, and for the accepted slot count to equal the
+public commitment count — which makes the evaluated set equal to the committed
+set, so the per-slot comparison ranges over every real bid. V3 also binds the
+winner slot inside the evaluated set, which V2 left unbounded, and adds a
+selective-disclosure audit register. **V3 is not yet compiled and not deployed**;
+the live contract below remains V2 until the compile gate passes. See
+[docs/WAVE3-SUBMISSION.md](docs/WAVE3-SUBMISSION.md).
 
 ## Live V2 deployment
 
@@ -78,7 +88,8 @@ Do not configure the legacy `VITE_ZK_CONFIG_BASE` for a V2 deployment. To host V
 
 | Item | Location | Purpose |
 | --- | --- | --- |
-| Deployable Compact contract | [`contracts/aegis_bid_v2.compact`](contracts/aegis_bid_v2.compact) | V2 tender rules and ZK circuits |
+| Deployable Compact contract | [`contracts/aegis_bid_v2.compact`](contracts/aegis_bid_v2.compact) | V2 tender rules and ZK circuits (live on Preprod) |
+| Wave 3 Compact contract | [`contracts/aegis_bid_v3.compact`](contracts/aegis_bid_v3.compact) | Complete-set settlement proof and audit register — **not yet compiled or deployed** |
 | Generated V2 bindings | [`managed/aegis-bid-v2/contract`](managed/aegis-bid-v2/contract) | Browser contract integration |
 | V2 prover/verifier assets | [`managed/aegis-bid-v2`](managed/aegis-bid-v2) | `submitBid`, `beginEvaluation`, and `settle` proofs |
 | Browser integration | [`src/features/aegis/midnight`](src/features/aegis/midnight) | 1AM connector, provider stack, deployment UI |
@@ -96,7 +107,7 @@ V2 settles at most **8 bids per tender**. This is an explicit hackathon trade-of
 - Preprod’s current Compact/Ledger toolchain does not provide a circuit-level `kernel.caller()` binding. V2 prevents duplicate **supplied** bidder keys, but cannot yet prove that the key belongs to the wallet that submitted the transaction. It is not Sybil resistance or verified real-world identity.
 - Bid timing, transaction origin, and other network metadata may be visible.
 - The evaluator must retain the private capability and bid witnesses needed for settlement.
-- Settlement witnesses are not required to be distinct, so a repeated committed bid can mask an omitted bid. V2 therefore does not guarantee complete-set optimality; do not rely on the selected result as a proven global winner until this is fixed and verified.
+- Settlement witnesses are not required to be distinct, so a repeated committed bid can mask an omitted bid. V2 therefore does not guarantee complete-set optimality; do not rely on the selected result as a proven global winner until V3 is compiled, deployed and verified.
 - This repository includes legacy V1 material for history and comparison. New work must use `aegis_bid_v2.compact` and V2 assets.
 - No security audit, production key-management design, or compliance review has been performed.
 
@@ -152,12 +163,14 @@ All executable tests are in the root-level [`tests/`](tests) folder. They import
 ```bash
 npm test                 # Vitest protocol, wallet, provider, and UI-model checks
 npm run compact:v2:check # V2 static contract security gates
+npm run compact:v3:check # V3 static gates: witness distinctness, audit register
 npm run build            # production browser/server build
 ```
 
 | Test suite | Coverage |
 | --- | --- |
 | `tests/tenderEngine.test.ts` | Highest/lowest winner selection, reserve/ceiling, deadlines, duplicates, state safety |
+| `tests/tenderEngineV3.test.ts` | V3 complete-set settlement: witness distinctness, winner binding, cardinality, audit register, and the V2 exploit as a passing regression |
 | `tests/evaluator.test.ts` | UI-to-protocol mapping and settlement adapter behavior |
 | `tests/hash.test.ts`, `tests/storedBids.test.ts` | Commitment model and local bid persistence/migration |
 | `tests/chain.test.ts` | Tender discovery, shared links, live-count overlays, registry validation |
@@ -184,10 +197,22 @@ npm run compact:v2:check
 
 The Azure Ubuntu builder VM was used to compile the current V2 package; it is a build environment, not a public proof server. Keep it stopped when unused to avoid charges.
 
+A replacement build host may be recreated on AWS. The Compact ZK backend needs an
+**AVX2-capable x86-64** CPU, so use Intel Ice Lake or newer (`c6i`, `m6i`, `r6i`)
+or AMD EPYC Milan or newer (`c6a`, `m6a`, `c5a`), and **not Graviton** (`c6g`,
+`m6g`, `c7g`), whose Arm instruction set the native backend does not provide.
+Confirm the flag with `lscpu | grep -o avx2` before installing the toolchain, and
+**compile V2 unchanged first as a control** so any V3 failure is attributable to
+the new circuits rather than to the host. Record the prover size: V2's settle
+prover is ~19.6 MB and V3 adds a set-membership test per settlement slot.
+See [docs/AKINDO-WAVE3-REVIEW.md](docs/AKINDO-WAVE3-REVIEW.md).
+
 ## Project resources
 
 - [Wave 1 submission archive](docs/WAVE1-SUBMISSION.md)
 - [Wave 2 submission notes](docs/WAVE2-SUBMISSION.md)
+- [Wave 3 submission notes and paste-ready progress text](docs/WAVE3-SUBMISSION.md)
+- [Wave 3 event review, grant mechanics and build-host plan](docs/AKINDO-WAVE3-REVIEW.md)
 - [Event criteria, rules conflicts, and readiness review](docs/AKINDO-WAVE2-REVIEW.md)
 - [Wave 2 pitch deck source](docs/pitch-deck.md)
 - [Prepared Wave 2 slide deck](submission/AegisBid-Wave2-v2.pptx)
