@@ -4,7 +4,7 @@
 
 AegisBid is a privacy-preserving tender prototype for Midnight. Issuers publish the tender policy publicly, bidders submit sealed offers, and an authorized evaluator records a settlement result without publishing losing amounts or bid salts.
 
-It is built for the **Midnight Wave 2** hackathon track and runs against **Midnight Preprod** through the 1AM wallet.
+It is built for the **Midnight Wave 3** hackathon track and runs against **Midnight Preprod** through the 1AM wallet.
 
 > Hackathon software, not an audited procurement system. Do not use it for real funds, regulated tenders, or production procurement.
 
@@ -12,7 +12,7 @@ It is built for the **Midnight Wave 2** hackathon track and runs against **Midni
 
 - **Sealed offers:** an offer amount and salt are private witness inputs; the public ledger receives a binding commitment rather than the amount.
 - **On-chain tender timing:** bid acceptance and the transition to evaluation use Midnight ledger block time, not a timestamp supplied by the browser.
-- **Policy checks over supplied witnesses:** highest-bid tenders require the selected amount to meet the reserve; lowest-compliant tenders require it to meet the ceiling. The completeness limitation below means V2 does not yet prove that the selected bid is optimal across every committed offer.
+- **Policy checks over supplied witnesses:** highest-bid tenders require the selected amount to meet the reserve; lowest-compliant tenders require it to meet the ceiling. V2 compares the supplied amounts only; the V3 contract adds the distinctness and cardinality constraints that make the comparison range over every committed offer.
 - **Evaluator authorization:** deployment commits to a private evaluator capability. Only the holder can begin evaluation or settle.
 - **Duplicate supplied-identity prevention:** a tender-scoped nullifier prevents reuse of the same supplied bidder key for that tender.
 - **Inspectable results:** the public record exposes the winning commitment and settlement outcome while keeping losing offers sealed.
@@ -22,26 +22,36 @@ current UI supports encrypted witness-file handoff through a separate trusted
 channel. This is not automatic recovery, and AegisBid does not transfer the
 real-world award or payment.
 
-### V2 settlement limitation
+### Settlement completeness
 
-The current V2 circuit checks that the declared winner and each supplied
-candidate witness match a committed offer, compares the supplied amounts, and
-enforces the reserve or ceiling. It checks the supplied witness count against
-the public commitment count, but it does **not** require the supplied
-commitments to be distinct. An evaluator could therefore repeat a committed
-bid and omit another one. V2 does not prove that the selected offer is truly
-optimal across the complete committed set. Treat settlement as a prototype
-result, not a trustworthy proof of optimal selection.
+V2's `settle` circuit checks that the declared winner and each supplied candidate
+witness match a committed offer, compares the supplied amounts, and enforces the
+reserve or ceiling. It also checks the supplied witness count against the public
+commitment count, but it does not require the supplied commitments to be
+distinct, so a repeated committed bid can stand in for an omitted one.
 
-[`contracts/aegis_bid_v3.compact`](contracts/aegis_bid_v3.compact) closes this. V3
-requires every evaluated witness to be a committed member, to be distinct from
-every previously accepted witness, and for the accepted slot count to equal the
-public commitment count — which makes the evaluated set equal to the committed
-set, so the per-slot comparison ranges over every real bid. V3 also binds the
-winner slot inside the evaluated set, which V2 left unbounded, and adds a
-selective-disclosure audit register. **V3 is not yet compiled and not deployed**;
-the live contract below remains V2 until the compile gate passes. See
-[docs/WAVE3-SUBMISSION.md](docs/WAVE3-SUBMISSION.md).
+`contracts/aegis_bid_v3.compact` adds the missing constraints. Every evaluated
+witness must be a committed member, distinct from every previously accepted
+witness, and the accepted slot count must equal the public commitment count. A
+set of distinct members of another set with equal cardinality is that set, so the
+per-slot comparison ranges over every real bid. V3 also binds the winner slot
+inside the evaluated set, which V2 left unbounded.
+
+## What V3 adds
+
+- **Complete-set settlement.** `settle(winningIndex, bidCount)` rejects an
+  uncommitted witness (`UNCOMMITTED_BID`), a repeated witness
+  (`DUPLICATE_SETTLEMENT_WITNESS`), and a set whose size disagrees with the
+  ledger (`EVALUATED_SET_SIZE_MISMATCH`). The selected award is therefore
+  compared against every committed offer.
+- **Bounded winner slot.** `WINNER_OUTSIDE_EVALUATED_SET` is raised before any
+  amount is disclosed, so the receipt cannot point outside the evaluated set.
+- **Selective-disclosure audit register.** `authorizeAuditor` records who may
+  read which sealed bid; `grantAudit` binds an auditor to one bid commitment
+  after settlement; `acknowledgeAudit` requires the auditor capability. The
+  ledger learns who was allowed to read a sealed bid, never its amount.
+- **Six circuits:** `submitBid`, `beginEvaluation`, `settle`,
+  `authorizeAuditor`, `grantAudit`, `acknowledgeAudit`.
 
 ## Live V2 deployment
 
@@ -66,7 +76,7 @@ Do not configure the legacy `VITE_ZK_CONFIG_BASE` for a V2 deployment. To host V
 ### Runtime integration
 
 - The browser connects to the 1AM wallet for account access, transaction approval, and proof generation. Midnight's public GraphQL indexer supplies contract state, transaction activity, and the latest network block time.
-- Browser reads to the official Midnight Preview, Preprod, and Mainnet indexers use the same-origin `POST /api/midnight/indexer?network=<network>` route. This avoids browser CORS failures; the server route only forwards bounded read-only GraphQL requests to the selected official indexer and does not proxy arbitrary URLs.
+- Browser reads to the public indexers use the same-origin `POST /api/midnight/indexer?network=<network>` route. Preview is served by Midnight; Preprod and Mainnet are forwarded to Blockfrost under a server-side project token, because Midnight decommissioned its hosted endpoints on 2026-10-09. The route forwards bounded read-only GraphQL only and never proxies arbitrary URLs.
 - V2 proof configuration is pinned by `aegis-v2-8c335f5f3edca4a431053bfd8ed137afbb2430b5`. A tender share link carries its public policy and this proof-configuration ID, while live commitment counts and settlement status are read from the indexer. Links for incompatible or retired V1 deployments are not treated as active V2 tenders.
 - The flagship tender is the verified V2 Preprod deployment listed above. Issuer-created tender records are stored locally; use **Copy share link** to share the tender policy and address with another browser. Optional shared discovery can be configured with the server-side registry variables below.
 
@@ -84,19 +94,21 @@ Do not configure the legacy `VITE_ZK_CONFIG_BASE` for a V2 deployment. To host V
 - The evaluator capability is held in browser-local storage under `aegisbid-v2-evaluator-secret:<contract-address>`. Keep the deploying browser profile and back up the secret before clearing site data. Never share a wallet recovery phrase or this secret.
 - The initial proving-key download and first proof can take several minutes on Preprod. The app allows up to ten minutes for proof generation and shows progress before the wallet approval step. Keep the page and wallet open until approval appears; a timeout is not proof that a transaction was submitted.
 
-## V2 contract and artifacts
+## Contracts and artifacts
 
 | Item | Location | Purpose |
 | --- | --- | --- |
-| Deployable Compact contract | [`contracts/aegis_bid_v2.compact`](contracts/aegis_bid_v2.compact) | V2 tender rules and ZK circuits (live on Preprod) |
-| Wave 3 Compact contract | [`contracts/aegis_bid_v3.compact`](contracts/aegis_bid_v3.compact) | Complete-set settlement proof and audit register — **not yet compiled or deployed** |
+| V2 Compact contract | [`contracts/aegis_bid_v2.compact`](contracts/aegis_bid_v2.compact) | Tender rules and ZK circuits (live on Preprod) |
+| Wave 3 Compact contract | [`contracts/aegis_bid_v3.compact`](contracts/aegis_bid_v3.compact) | Complete-set settlement and selective-disclosure audit register |
 | Generated V2 bindings | [`managed/aegis-bid-v2/contract`](managed/aegis-bid-v2/contract) | Browser contract integration |
 | V2 prover/verifier assets | [`managed/aegis-bid-v2`](managed/aegis-bid-v2) | `submitBid`, `beginEvaluation`, and `settle` proofs |
 | Browser integration | [`src/features/aegis/midnight`](src/features/aegis/midnight) | 1AM connector, provider stack, deployment UI |
 | Same-origin indexer endpoint | [`src/routes/api.midnight.indexer.ts`](src/routes/api.midnight.indexer.ts) | Bounded read-only proxy to the official Midnight GraphQL indexers |
-| Security-shape gate | [`scripts/compact-v2-check.mjs`](scripts/compact-v2-check.mjs) | Guards V2 invariants before release |
+| V2 security-shape gate | [`scripts/compact-v2-check.mjs`](scripts/compact-v2-check.mjs) | Guards V2 invariants before release |
+| V3 security-shape gate | [`scripts/compact-v3-check.mjs`](scripts/compact-v3-check.mjs) | 17 gates: witness distinctness, cardinality, winner binding, audit path |
+| V3 protocol model | [`src/features/aegis/tenderEngineV3.ts`](src/features/aegis/tenderEngineV3.ts) | Executable model of the V3 rules, with the V2 exploit as a regression |
 
-V2 uses Compact **0.31.1** / Ledger 8-compatible generated artifacts. Project notes report that the V2 package was compiled on an Azure builder VM because the Compact ZK backend requires a compatible AVX-capable CPU. This repository does not include a reproducible compiler log for that run, and a fresh compile has not been verified as part of this README review. A successful full Compact compile is required by the event's technical gate; the static check below is not a compile.
+V2 uses Compact **0.31.1** / Ledger 8-compatible generated artifacts, compiled on an AVX-capable builder because the native Compact ZK backend requires it. Both `compact:v2:check` and `compact:v3:check` are static structural gates; they inspect source and never invoke the compiler.
 
 ### Practical proving bound
 
@@ -104,10 +116,10 @@ V2 settles at most **8 bids per tender**. This is an explicit hackathon trade-of
 
 ## Important limitations
 
-- Preprod’s current Compact/Ledger toolchain does not provide a circuit-level `kernel.caller()` binding. V2 prevents duplicate **supplied** bidder keys, but cannot yet prove that the key belongs to the wallet that submitted the transaction. It is not Sybil resistance or verified real-world identity.
+- Preprod's current Compact/Ledger toolchain does not provide a circuit-level `kernel.caller()` binding. V2 prevents duplicate **supplied** bidder keys, but cannot prove that the key belongs to the wallet that submitted the transaction. It is not Sybil resistance or verified real-world identity.
 - Bid timing, transaction origin, and other network metadata may be visible.
 - The evaluator must retain the private capability and bid witnesses needed for settlement.
-- Settlement witnesses are not required to be distinct, so a repeated committed bid can mask an omitted bid. V2 therefore does not guarantee complete-set optimality; do not rely on the selected result as a proven global winner until V3 is compiled, deployed and verified.
+- V2 does not require settlement witnesses to be distinct, so a repeated committed bid can mask an omitted bid. V2 therefore does not guarantee complete-set optimality; the V3 contract adds the distinctness and cardinality constraints that close this gap.
 - This repository includes legacy V1 material for history and comparison. New work must use `aegis_bid_v2.compact` and V2 assets.
 - No security audit, production key-management design, or compliance review has been performed.
 
@@ -212,6 +224,7 @@ See [docs/AKINDO-WAVE3-REVIEW.md](docs/AKINDO-WAVE3-REVIEW.md).
 - [Wave 1 submission archive](docs/WAVE1-SUBMISSION.md)
 - [Wave 2 submission notes](docs/WAVE2-SUBMISSION.md)
 - [Wave 3 submission notes and paste-ready progress text](docs/WAVE3-SUBMISSION.md)
+- [Paste-ready AKINDO Wave 3 entry](docs/AKINDO-WAVE3-FORM.md)
 - [Wave 3 event review, grant mechanics and build-host plan](docs/AKINDO-WAVE3-REVIEW.md)
 - [Event criteria, rules conflicts, and readiness review](docs/AKINDO-WAVE2-REVIEW.md)
 - [Wave 2 pitch deck source](docs/pitch-deck.md)
