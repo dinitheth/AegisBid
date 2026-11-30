@@ -64,28 +64,30 @@ contract's behaviour carry the claim.
 > a 100-unit bid against a real 500-unit bid, and V3 aborts the same transaction
 > with `DUPLICATE_SETTLEMENT_WITNESS`.
 >
-> **Compile status: pending.** V3 has not been compiled as of this note. The
-> build host is being recreated on AWS (AVX2 x86-64) and we will compile V2
-> unchanged first as a control, then V3, and publish the log and artifact hashes.
-> This is the one item that can disqualify the entry, so it is scheduled first,
-> not last.
+> **What is not done, stated plainly.** V3 is **not compiled and not deployed**.
+> This submission has no compile log and no prover size for V3, and the live app
+> still runs V2. We are submitting the design, the contract source, the structural
+> gates and the model tests because the completeness argument is the substance of
+> the wave, and we would rather show the work we can verify than claim a proof we
+> have not built. The deployed product on Preprod is V2, with the settlement
+> limitation our README documents.
 
-`TODO`: replace "pending" with the real compile result and prover size before
-submitting. Do not submit while it reads "pending" unless the gate genuinely
-failed and we are disclosing that plainly.
+Disclosure rule for this entry: keep the "not compiled, not deployed" sentence in
+the form text. Do not describe V3 as live, proven, or measured.
 
 ## Evidence links
 
 | Item | Status |
 | --- | --- |
-| Repo, `midnightntwrk` topic, Apache-2.0 | done, unchanged |
+| Repo, `midnightntwrk` topic, Apache-2.0 | verified: topic present, license Apache-2.0, public |
 | V2 Preprod contract `21b2efc6…9bdc957` | live, in README |
-| V3 Preprod deployment | `TODO` — deploy and put the address in the README |
-| Compile log + prover sizes | `TODO` — AWS control build |
-| Live app `aegisbid.vercel.app` | live; needs V3 bindings |
-| Wave 3 slide deck | `TODO` — rebuild around procurement framing |
-| Wave 3 demo video | `TODO` — record after V3 deploys |
-| Discord ID + Telegram ID | both required by the entry form |
+| V3 source + 17 structural gates + 14 model tests | in repo, `npm run compact:v3:check` passes |
+| V3 Preprod deployment | **not done** — disclosed in the entry text |
+| Compile log + prover sizes | **not available** — disclosed in the entry text |
+| Live app `aegisbid.vercel.app` | live, serving V2; reads preprod through Blockfrost |
+| Wave 3 slide deck | not included |
+| Wave 3 demo video | not included; the live app is the demo |
+| Discord ID + Telegram ID | both required by the entry form — supply at submit time |
 
 ## Honest answers to the two questions we will be asked
 
@@ -106,6 +108,7 @@ does — every funded Wave 2 project was asked exactly this.
 
 - Not Sybil-resistant. Preprod's toolchain has no `kernel.caller()`, so a
   supplied bidder key is not proven to belong to the submitting wallet.
+- **V3 is not compiled, not deployed and not measured**, and the live app runs V2.
 - Not audited, not production procurement software, not for real funds.
 - Not walletless. The flow requires a synced 1AM Preprod wallet; two Wave 3
   competitors shipped relayer or WASM-prover paths and the judge has named
@@ -117,9 +120,36 @@ does — every funded Wave 2 project was asked exactly this.
 
 | Criterion | Weight | Wave 3 evidence |
 | --- | ---: | --- |
-| Engineering & Implementation | 40 | V3 Compact source, complete-set proof, audit register. **Needs the compile log to score.** |
-| Quality Assurance & Reliability | 15 | 17 V3 gates + 14 model tests + V2 exploit regression. **Needs a simulator run against the compiled contract.** |
+| Engineering & Implementation | 40 | V3 Compact source, complete-set proof, audit register. No compile log — disclosed. |
+| Quality Assurance & Reliability | 15 | 17 V3 gates + 14 model tests + V2 exploit regression, all passing locally. No compiled-contract simulator run. |
 | Product & Vision | 15 | Procurement framing, named incumbents, bounded roadmap. |
-| User Experience & Design | 15 | V2 end-to-end live. **Needs V3 wired into the DApp.** |
-| Communication | 10 | Deck + video, `TODO`. |
+| User Experience & Design | 15 | V2 end-to-end live on Preprod; V3 not wired into the DApp. |
+| Communication | 10 | Written notes only; no deck or video. |
 | Business Development & Viability | 5 | No traction; stated plainly. Weighted 5% but it is Wave 3's stated focus. |
+
+## Form paste text
+
+Fields as AKINDO presents them; keep the disclosure paragraph verbatim.
+
+**Product name:** AegisBid
+
+**One line:** Confidential supplier sourcing on Midnight — sealed bids, and an
+award that is verifiable against every bid received, not just the ones the
+evaluator chose to show.
+
+**Live app:** https://aegisbid.vercel.app
+**Repo:** https://github.com/dinitheth/AegisBid
+**V2 Preprod contract:** `21b2efc6d75311c13c42f131ea48406539a5a461ecb32f7fb7e0e460e9bdc957`
+
+**Description:** use the paste-ready draft in "What changed since Wave 2" above,
+unedited. It already contains the compile disclosure.
+
+**What to say if asked "did it compile":** no. V3 source and structural gates are
+in the repo; the compiler toolchain was not available on the build host, so there
+is no compile log and no prover size, and the live app runs V2. That answer is the
+same sentence as the entry text, so there is nothing to reconcile.
+
+**What to say if asked "traction":** none. No paying customer, no external issuer,
+no usage count. The settlement property is now specified and gated rather than
+asserted, and that is the whole claim.
+
